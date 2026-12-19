@@ -36,6 +36,12 @@
   .reset:active{background:var(--navy);color:#fff}
   .add-main{position:relative;z-index:1;width:calc(100% - 34px);margin:16px 34px 0 0;padding:15px;border:none;border-radius:14px;background:var(--gold);color:#fff;font-family:inherit;font-size:19px;font-weight:700;cursor:pointer;box-shadow:0 6px 16px rgba(201,150,46,.4)}
   .add-main:active{background:var(--navy)}
+  .import-main{position:relative;z-index:1;width:calc(100% - 34px);margin:10px 34px 0 0;padding:13px;border:2px solid var(--navy);border-radius:14px;background:#fffdf4;color:var(--navy);font-family:inherit;font-size:17px;font-weight:700;cursor:pointer}
+  .import-main:active{background:var(--navy);color:#fff}
+  .sheet textarea{width:100%;margin-top:5px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fffdf4;font-family:inherit;font-size:15px;color:var(--ink);min-height:110px;resize:vertical}
+  .sheet .note{font-size:13.5px;color:var(--muted);line-height:1.7;margin-top:8px}
+  .sheet .pick{width:100%;padding:14px;border:none;border-radius:12px;background:var(--navy);color:#fff;font-family:inherit;font-size:17px;font-weight:700;cursor:pointer;margin-top:14px}
+  .toast{position:fixed;bottom:22px;right:50%;transform:translateX(50%);background:var(--navy);color:#fff;padding:12px 22px;border-radius:99px;font-size:15px;z-index:80;display:none;box-shadow:0 8px 22px rgba(0,0,0,.3);max-width:92vw;text-align:center}
   .h2add{margin-inline-start:auto;border:none;border-radius:99px;padding:7px 15px;color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;flex:0 0 auto}
   .overlay{display:none;position:fixed;inset:0;background:rgba(27,42,74,.55);z-index:50;align-items:flex-end;justify-content:center}
   .overlay.show{display:flex}
@@ -79,7 +85,7 @@
     body{background:#fff;padding:0}
     .notebook{box-shadow:none;border-right:none;border-radius:0;max-width:100%;background:#fff;background-image:none;padding:10px}
     .notebook::before,.notebook::after{display:none}
-    .add-main,.h2add,.add,.reset,.iconbtn,.check,.overlay,.target .ctrls,.details{display:none!important}
+    .add-main,.import-main,.toast,.h2add,.add,.reset,.iconbtn,.check,.overlay,.target .ctrls,.details{display:none!important}
     header,section,footer{padding-right:0}
     .tab{position:static;writing-mode:horizontal-tb;width:auto;min-height:0;border-radius:6px;box-shadow:none;display:inline-flex;padding:3px 12px;margin-bottom:6px}
     section{break-inside:avoid;page-break-inside:avoid;margin-top:20px}
@@ -99,6 +105,7 @@
     <div class="date" id="todayDate"></div>
   </header>
   <button class="add-main" id="addMain">+ إضافة اسم</button>
+  <button class="import-main" id="importMain">استيراد من جهات الاتصال</button>
   <div class="target" aria-label="عداد عروض اليوم">
     <div class="row">
       <span class="label">عروض العمل اليوم</span>
@@ -137,6 +144,25 @@
     </div>
   </div>
 </div>
+<div class="overlay" id="importOverlay" role="dialog" aria-label="استيراد جهات الاتصال">
+  <div class="sheet">
+    <h3>استيراد من جهات الاتصال</h3>
+    <label>تروح أي قائمة؟<select id="importList">
+      <option value="wake">الويكب</option>
+      <option value="follow">المتابعة</option>
+      <option value="offers">عروض عمل جديدة</option>
+      <option value="inter">المشوقين</option>
+    </select></label>
+    <button class="pick" id="pickContacts">اختيار من جهات اتصال التلفون</button>
+    <p class="note" id="importNote"></p>
+    <label>أو الصق أسماء، سطر لكل اسم<textarea id="pasteNames" placeholder="اسم في كل سطر…"></textarea></label>
+    <div class="actions">
+      <button class="save" id="savePaste">إضافة الملصوق</button>
+      <button class="cancel" id="cancelImport">إلغاء</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
 <script>
 const LISTS=[
  {id:'wake',title:'الويكب',sub:'شركاء بس',hex:'#c9962e'},
@@ -268,6 +294,42 @@ function saveNewName(){
 document.getElementById('saveName').addEventListener('click',saveNewName);
 document.getElementById('newName').addEventListener('keydown',e=>{if(e.key==='Enter')saveNewName();});
 document.getElementById('printBtn').addEventListener('click',()=>window.print());
+
+const importOverlay=document.getElementById('importOverlay');
+const toastEl=document.getElementById('toast');let toastTimer;
+function toast(msg){toastEl.textContent=msg;toastEl.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>toastEl.style.display='none',3200);}
+const contactsSupported=('contacts' in navigator)&&('ContactsManager' in window);
+function openImport(){
+ document.getElementById('importNote').textContent=contactsSupported?'اختر الناس الحتشتغل معاهم اليوم، وحيُضافوا للقائمة المختارة بأرقامهم.':'الاستيراد من جهات الاتصال يعمل من كروم أندرويد. هنا الصق الأسماء تحت، سطر لكل اسم.';
+ importOverlay.classList.add('show');}
+function closeImport(){importOverlay.classList.remove('show');}
+document.getElementById('importMain').addEventListener('click',openImport);
+document.getElementById('cancelImport').addEventListener('click',closeImport);
+importOverlay.addEventListener('click',e=>{if(e.target===importOverlay)closeImport();});
+function addImported(items,list){
+ let added=0;
+ for(const it of items){const name=(it.name||'').trim();if(!name)continue;
+  state.people.push({id:'p'+(++state.seq),name,list,done:false,phone:(it.phone||'').trim(),relation:'',inviteDate:'',offerType:'',followStage:'',regDate:'',country:''});added++;}
+ if(added){save();render();}
+ return added;}
+document.getElementById('pickContacts').addEventListener('click',async()=>{
+ if(!contactsSupported){toast('الاستيراد يعمل من كروم أندرويد، الصق الأسماء تحت');document.getElementById('pasteNames').focus();return;}
+ try{
+  const picked=await navigator.contacts.select(['name','tel'],{multiple:true});
+  if(!picked||!picked.length)return;
+  const items=picked.map(c=>({name:(c.name&&c.name[0])||'',phone:(c.tel&&c.tel[0])||''}));
+  const added=addImported(items,document.getElementById('importList').value);
+  closeImport();toast('اتضافت '+added+' جهة اتصال');
+ }catch(e){if(e&&e.name!=='AbortError')toast('ما تم الاستيراد، جرّب تاني أو الصق الأسماء');}
+});
+document.getElementById('savePaste').addEventListener('click',()=>{
+ const lines=document.getElementById('pasteNames').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(!lines.length){document.getElementById('pasteNames').focus();return;}
+ const items=lines.map(line=>{
+  const m=line.match(/^(.*?)[\s,،\-–]*(\+?[\d][\d\s\-]{6,}\d)\s*$/);
+  return m?{name:m[1].trim(),phone:m[2].trim()}:{name:line,phone:''};});
+ const added=addImported(items,document.getElementById('importList').value);
+ document.getElementById('pasteNames').value='';closeImport();toast('اتضاف '+added+' اسم');});
 render();
 </script>
 </body>
